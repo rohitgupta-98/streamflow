@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>StreamFlow — Node.js Streams Playground</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+  rel="stylesheet"
+/>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">≋</span>
+      <div class="brand-text">
+        <h1>StreamFlow</h1>
+        <p>Node.js Streams Playground</p>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="readable" role="tab" aria-selected="true">
+        <span class="tab-index">01</span>
+        <span>
+          <strong>Readable</strong>
+          <small>createReadStream + memory</small>
+        </span>
+      </button>
+      <button class="tab" data-tab="writable" role="tab" aria-selected="false">
+        <span class="tab-index">02</span>
+        <span>
+          <strong>Writable</strong>
+          <small>streamed file upload</small>
+        </span>
+      </button>
+      <button class="tab" data-tab="transform" role="tab" aria-selected="false">
+        <span class="tab-index">03</span>
+        <span>
+          <strong>Transform</strong>
+          <small>CSV → live stats (NDJSON)</small>
+        </span>
+      </button>
+      <button class="tab" data-tab="pipe" role="tab" aria-selected="false">
+        <span class="tab-index">04</span>
+        <span>
+          <strong>Pipe + Gzip</strong>
+          <small>readable.pipe(transform).pipe(writable)</small>
+        </span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <p>
+        Every action on this page is backed by a real Node.js stream on the
+        server — open <code>server.js</code> and <code>routes/</code> to see
+        the implementation behind each demo.
+      </p>
+    </div>
+  </aside>
+
+  <main class="content">
+
+    <!-- ============ PANEL 1: READABLE ============ -->
+    <section class="panel active" id="panel-readable">
+      <header class="panel-header">
+        <p class="eyebrow">Readable Stream</p>
+        <h2>Read a large file in chunks, not all at once</h2>
+        <p class="lede">
+          The server holds a ~24&nbsp;MB text file. <code>fs.readFileSync()</code>
+          loads it entirely into memory before doing anything else.
+          <code>fs.createReadStream()</code> reads it in small pieces
+          (64&nbsp;KB at a time) and starts sending data immediately —
+          the same idea as a YouTube video starting to play before the
+          whole file has downloaded.
+        </p>
+      </header>
+
+      <div class="pipe" id="pipe-readable">
+        <div class="pipe-node pipe-source">
+          <span class="pipe-icon">📄</span>
+          <span class="pipe-label">bigfile.txt</span>
+          <span class="pipe-sub" id="readable-file-size">—</span>
+        </div>
+        <div class="pipe-track">
+          <div class="pipe-tube"></div>
+          <div class="pipe-chunks" id="readable-chunks"></div>
+        </div>
+        <div class="pipe-node pipe-dest">
+          <span class="pipe-icon">🌐</span>
+          <span class="pipe-label">Browser</span>
+          <span class="pipe-sub" id="readable-progress">idle</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="btn-stream-download">
+          Stream the file to this page
+        </button>
+        <a class="btn ghost" id="link-download" download="bigfile.txt" hidden>
+          Save downloaded file
+        </a>
+      </div>
+
+      <div class="card-grid">
+        <div class="card">
+          <h3>Live read stats</h3>
+          <dl class="stat-list">
+            <div><dt>Chunks received</dt><dd id="readable-chunk-count">0</dd></div>
+            <div><dt>Bytes received</dt><dd id="readable-bytes">0</dd></div>
+            <div><dt>Time elapsed</dt><dd id="readable-time">0 ms</dd></div>
+          </dl>
+        </div>
+
+        <div class="card">
+          <h3>Memory comparison</h3>
+          <p class="card-note">
+            Compares <code>fs.readFileSync()</code> vs
+            <code>fs.createReadStream()</code> on the same file, using
+            <code>process.memoryUsage().rss</code> on the server. RSS
+            (resident memory) is what actually shows up in your OS task
+            manager — file buffers live here, outside the JS heap.
+          </p>
+          <div class="controls">
+            <button class="btn" id="btn-mem-buffer">Run readFileSync()</button>
+            <button class="btn" id="btn-mem-stream">Run createReadStream()</button>
+          </div>
+          <div class="mem-bars" id="mem-bars" hidden>
+            <div class="mem-bar">
+              <span class="mem-bar-label">readFileSync() memory increase</span>
+              <div class="mem-bar-track"><div class="mem-bar-fill mem-buffer" id="bar-buffer"></div></div>
+              <span class="mem-bar-value" id="val-buffer">—</span>
+            </div>
+            <div class="mem-bar">
+              <span class="mem-bar-label">createReadStream() memory increase</span>
+              <div class="mem-bar-track"><div class="mem-bar-fill mem-stream" id="bar-stream"></div></div>
+              <span class="mem-bar-value" id="val-stream">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PANEL 2: WRITABLE ============ -->
+    <section class="panel" id="panel-writable">
+      <header class="panel-header">
+        <p class="eyebrow">Writable Stream</p>
+        <h2>Upload a file straight to disk, chunk by chunk</h2>
+        <p class="lede">
+          When you upload a file, the HTTP request body arrives at the
+          server as a <em>Readable</em> stream. Instead of buffering it
+          in memory, the server pipes it directly into a
+          <code>fs.createWriteStream()</code> — like writing notes into a
+          notebook one line at a time instead of memorising the whole
+          thing first.
+        </p>
+      </header>
+
+      <div class="pipe" id="pipe-writable">
+        <div class="pipe-node pipe-source">
+          <span class="pipe-icon">💻</span>
+          <span class="pipe-label">Your file</span>
+          <span class="pipe-sub" id="writable-file-name">no file selected</span>
+        </div>
+        <div class="pipe-track">
+          <div class="pipe-tube"></div>
+          <div class="pipe-chunks" id="writable-chunks"></div>
+        </div>
+        <div class="pipe-node pipe-dest">
+          <span class="pipe-icon">💾</span>
+          <span class="pipe-label">Server disk</span>
+          <span class="pipe-sub" id="writable-progress">idle</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label class="btn ghost file-label">
+          Choose file
+          <input type="file" id="writable-file-input" hidden />
+        </label>
+        <button class="btn primary" id="btn-upload" disabled>
+          Upload with Writable stream
+        </button>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="writable-progress-fill"></div>
+      </div>
+
+      <div class="card">
+        <h3>Server response</h3>
+        <pre class="output" id="writable-output">Choose a file and click upload.</pre>
+      </div>
+    </section>
+
+    <!-- ============ PANEL 3: TRANSFORM ============ -->
+    <section class="panel" id="panel-transform">
+      <header class="panel-header">
+        <p class="eyebrow">Transform Stream</p>
+        <h2>Read → modify → write, one row at a time</h2>
+        <p class="lede">
+          <code>data/sample.csv</code> (5,000 rows) is read with
+          <code>fs.createReadStream()</code> and piped through a custom
+          <code>CsvStatsTransform</code>. Each row is parsed and
+          immediately turned into a JSON line carrying a live snapshot of
+          the running totals — like a translator converting one sentence
+          at a time instead of waiting for the whole document.
+        </p>
+      </header>
+
+      <div class="pipe" id="pipe-transform">
+        <div class="pipe-node pipe-source">
+          <span class="pipe-icon">📊</span>
+          <span class="pipe-label">sample.csv</span>
+          <span class="pipe-sub">5,000 rows</span>
+        </div>
+        <div class="pipe-track">
+          <div class="pipe-tube"></div>
+          <div class="pipe-chunks" id="transform-chunks"></div>
+          <div class="pipe-stage">Transform</div>
+        </div>
+        <div class="pipe-node pipe-dest">
+          <span class="pipe-icon">📈</span>
+          <span class="pipe-label">Live stats</span>
+          <span class="pipe-sub" id="transform-progress">idle</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="btn-process-csv">
+          Process CSV with Transform stream
+        </button>
+      </div>
+
+      <div class="card-grid">
+        <div class="card">
+          <h3>Running totals</h3>
+          <dl class="stat-list">
+            <div><dt>Rows processed</dt><dd id="stat-rows">0</dd></div>
+            <div><dt>Total revenue</dt><dd id="stat-revenue">$0.00</dd></div>
+            <div><dt>Average price</dt><dd id="stat-avg">$0.00</dd></div>
+          </dl>
+          <h3 class="sub">Revenue by category</h3>
+          <div class="category-bars" id="category-bars"></div>
+        </div>
+
+        <div class="card">
+          <h3>Latest row processed</h3>
+          <pre class="output" id="transform-row">Click "Process CSV" to start streaming rows…</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PANEL 4: PIPE + GZIP ============ -->
+    <section class="panel" id="panel-pipe">
+      <header class="panel-header">
+        <p class="eyebrow">Piping Streams</p>
+        <h2>readStream.pipe(gzip).pipe(writeStream)</h2>
+        <p class="lede">
+          This is the classic three-stream chain: your file flows in as a
+          <em>Readable</em> stream, through <code>zlib.createGzip()</code>
+          (a built-in <em>Transform</em> stream that compresses data as it
+          passes through), and out to a <em>Writable</em> stream on disk —
+          like water flowing from a tank, through a pipe, into a bucket.
+        </p>
+      </header>
+
+      <div class="pipe" id="pipe-gzip">
+        <div class="pipe-node pipe-source">
+          <span class="pipe-icon">📁</span>
+          <span class="pipe-label">Your file</span>
+          <span class="pipe-sub" id="gzip-file-name">no file selected</span>
+        </div>
+        <div class="pipe-track">
+          <div class="pipe-tube"></div>
+          <div class="pipe-chunks" id="gzip-chunks"></div>
+          <div class="pipe-stage">gzip</div>
+        </div>
+        <div class="pipe-node pipe-dest">
+          <span class="pipe-icon">🗜️</span>
+          <span class="pipe-label">.gz file</span>
+          <span class="pipe-sub" id="gzip-progress">idle</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label class="btn ghost file-label">
+          Choose file
+          <input type="file" id="gzip-file-input" hidden />
+        </label>
+        <button class="btn primary" id="btn-compress" disabled>
+          Compress with pipe()
+        </button>
+        <a class="btn ghost" id="link-gzip-download" hidden>Download .gz</a>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="gzip-progress-fill"></div>
+      </div>
+
+      <div class="card-grid">
+        <div class="card">
+          <h3>Compression result</h3>
+          <dl class="stat-list">
+            <div><dt>Original size</dt><dd id="gzip-original">—</dd></div>
+            <div><dt>Compressed size</dt><dd id="gzip-compressed">—</dd></div>
+            <div><dt>Reduction</dt><dd id="gzip-ratio">—</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

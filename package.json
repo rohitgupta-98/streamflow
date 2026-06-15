@@ -1,0 +1,14 @@
+{
+  "name": "streamflow",
+  "version": "1.0.0",
+  "description": "Interactive Node.js Streams demo - Readable, Writable, Duplex & Transform streams with a live dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "generate-data": "node scripts/generate-sample-data.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
